@@ -38,17 +38,12 @@ class Action(Enum):
     START = "start"
     STOP = "stop"
     SET_SPEED = "set_speed"
-    ABANDON = "abandon"  # intent no longer makes sense (belt stopped under an up/speed)
 
 
-def plan(
-    target_speed: float | None, state: State, reported_speed: float | None, may_start: bool = True
-) -> Action:
+def plan(target_speed: float | None, state: State, reported_speed: float | None) -> Action:
     """Pure decision: what single step moves the machine toward the intent?
 
-    ``target_speed`` None means "be stopped". A speed intent that may not
-    start the belt (from ``up``/``speed``) is abandoned if the belt turns
-    out to be stopped, so a stray hotkey press never sets it moving.
+    ``target_speed`` None means "be stopped".
     """
     if target_speed is None:
         if state in (State.RUNNING, State.PAUSED, State.STARTING):
@@ -57,7 +52,7 @@ def plan(
             return Action.WAIT
         return Action.DONE
     if state in (State.IDLE, State.STOPPING, State.PAUSED):
-        return Action.START if may_start else Action.ABANDON
+        return Action.START
     if state in (State.STARTING, State.UNKNOWN):
         return Action.WAIT
     if reported_speed is None or abs(reported_speed - target_speed) > 0.01:
@@ -69,7 +64,6 @@ def plan(
 class Intent:
     speed: float | None  # None = stopped
     version: int
-    may_start: bool = True
 
 
 @dataclass
@@ -175,9 +169,9 @@ class Daemon:
 
     # -- intent ------------------------------------------------------------
 
-    def _set_intent(self, speed: float | None, may_start: bool = True) -> int:
+    def _set_intent(self, speed: float | None) -> int:
         self._version += 1
-        self.intent = Intent(speed, self._version, may_start)
+        self.intent = Intent(speed, self._version)
         self.last_activity = time.monotonic()
         self._wake.set()
         return self._version
@@ -225,7 +219,7 @@ class Daemon:
         while (intent := self.intent) is not None:
             treadmill = await self._ensure_connected()
             speed = treadmill.data.speed if treadmill.data else None
-            action = plan(intent.speed, treadmill.state, speed, intent.may_start)
+            action = plan(intent.speed, treadmill.state, speed)
             log.debug(
                 "intent %s, state %s @ %s -> %s", intent.speed, treadmill.state.value, speed, action.value
             )
@@ -234,12 +228,6 @@ class Daemon:
                     if self.intent is intent:
                         self.intent = None
                     self._resolve_waiters(intent.version, None)
-                case Action.ABANDON:
-                    log.info("belt is %s, ignoring speed %.1f", treadmill.state.value, intent.speed or 0)
-                    self.last_error = f"the belt is {treadmill.state.value}, start it first"
-                    if self.intent is intent:
-                        self.intent = None
-                    self._resolve_waiters(intent.version, self.last_error)
                 case Action.WAIT:
                     await treadmill.wait_for_data(timeout=1.0)
                 case Action.START:
@@ -290,17 +278,21 @@ class Daemon:
             "last_error": self.last_error,
         }
 
-    def _assumed_speed(self) -> float | None:
-        """Speed to build a relative change on: pending intent, else last seen running speed."""
+    def _assumed_speed(self) -> float:
+        """Speed to build a relative change on: pending intent, else last seen speed, else 0."""
         pending = self._pending_speed()
         if pending is not None:
             return pending
         if self.intent is not None and self.intent.speed is None:
-            return None  # stopping
+            return 0.0  # stopping
         snap = self._snapshot()
         if snap["state"] == "running" and snap["speed"]:
             return float(snap["speed"])
-        return None
+        return 0.0
+
+    def _minimum_speed(self) -> float:
+        rng = self._cache.get("speed_range")
+        return float(rng[0]) if rng else 0.5
 
     def _clamp(self, kmh: float) -> float:
         if self.treadmill is not None:
@@ -319,20 +311,19 @@ class Daemon:
     async def _change_speed(self, kmh: float) -> dict[str, Any]:
         """Record a new speed intent and return at once; the loop applies it.
 
-        Refuses when the belt is known to be stopped. If the daemon is
-        disconnected it trusts the last seen state, and the reconcile loop
-        abandons the change should the belt turn out to be stopped. Only
-        when the machine has never been seen does this connect first.
+        A stopped belt is started. Anything below the slowest supported
+        speed means "stop". Only when the machine has never been seen does
+        this connect first, to learn its speed range.
         """
         if not self._cache:
             await self._ensure_connected()
-        if self._assumed_speed() is None:
-            if self.intent is not None and self.intent.speed is None:
-                raise DaemonError("the belt is stopping")
-            raise DaemonError(f"the belt is {self._snapshot()['state']}, start it first")
-        target = self._clamp(kmh)
         self.last_error = None
-        self._set_intent(target, may_start=False)
+        if kmh < self._minimum_speed() - 1e-6:
+            self._cancel_workout()
+            self._set_intent(None)
+            return self._reply("stopping")
+        target = self._clamp(kmh)
+        self._set_intent(target)
         return self._reply(f"{target:.1f} km/h")
 
     def _reply(self, message: str) -> dict[str, Any]:
@@ -352,13 +343,12 @@ class Daemon:
                 kmh = request.get("kmh")
                 if kmh is None:
                     assumed = self._assumed_speed()
-                    if assumed is not None:
+                    if assumed:
                         return self._reply(f"already running at {assumed:.1f} km/h")
-                    rng = self._cache.get("speed_range")
-                    kmh = rng[0] if rng else 1.0
+                    kmh = self._minimum_speed()
                 target = self._clamp(float(kmh))
                 self.last_error = None
-                self._set_intent(target, may_start=True)
+                self._set_intent(target)
                 return self._reply(f"starting at {target:.1f} km/h")
             case "stop":
                 self._cancel_workout()
@@ -370,11 +360,8 @@ class Daemon:
             case "up" | "down":
                 if not self._cache:
                     await self._ensure_connected()
-                base = self._assumed_speed()
-                if base is None:
-                    return await self._change_speed(0.0)  # raises the right error
                 step = float(request.get("step", 0.5))
-                return await self._change_speed(base + (step if cmd == "up" else -step))
+                return await self._change_speed(self._assumed_speed() + (step if cmd == "up" else -step))
             case "workout":
                 plan_ = Workout.from_dict(request["workout"])
                 self._start_workout(plan_, bool(request.get("keep_running", False)))

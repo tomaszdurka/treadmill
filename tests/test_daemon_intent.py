@@ -112,14 +112,39 @@ async def test_start_then_speed_waits_for_countdown(fake):
 
 
 @pytest.mark.asyncio
-async def test_up_on_stopped_belt_is_refused(fake):
+async def test_up_on_stopped_belt_starts_it(fake):
     async def scenario(d):
-        await d.handle({"cmd": "status"})  # learn that the belt is idle
-        with pytest.raises(daemon_mod.DaemonError, match="idle"):
-            await d.handle({"cmd": "up"})
+        reply = await d.handle({"cmd": "up"})
+        assert reply["message"] == "0.5 km/h"
+        await asyncio.sleep(0.5)
 
     await run_daemon(fake, scenario)
-    assert fake.commands == []
+    assert fake.commands == ["start"]  # the machine starts at 0.5 by itself; nothing more to send
+
+
+@pytest.mark.asyncio
+async def test_down_below_minimum_stops(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=0.7)
+
+    async def scenario(d):
+        reply = await d.handle({"cmd": "down", "step": 0.5})
+        assert reply["message"] == "stopping"
+        await asyncio.sleep(0.2)
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == ["stop"]
+
+
+@pytest.mark.asyncio
+async def test_speed_zero_stops(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.0)
+
+    async def scenario(d):
+        assert (await d.handle({"cmd": "speed", "kmh": 0}))["message"] == "stopping"
+        await asyncio.sleep(0.2)
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == ["stop"]
 
 
 @pytest.mark.asyncio
@@ -134,17 +159,15 @@ async def test_start_then_immediate_stop_never_starts(fake):
 
 
 @pytest.mark.asyncio
-async def test_up_while_disconnected_uses_last_seen_speed_and_is_abandoned_if_stopped(fake):
+async def test_up_while_disconnected_uses_last_seen_speed(fake):
     fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.0)
 
     async def scenario(d):
         await d.handle({"cmd": "status"})  # cache: running at 3.0
         await d._disconnect()
-        fake.state, fake.data = State.IDLE, TreadmillData(speed=0.0)  # someone stopped it meanwhile
         reply = await d.handle({"cmd": "up", "step": 0.5})
         assert reply["message"] == "3.5 km/h"  # instant, based on the last seen speed
         await asyncio.sleep(0.3)
-        assert "start it first" in (d.last_error or "")
 
     await run_daemon(fake, scenario)
-    assert fake.commands == []  # never started the belt
+    assert fake.commands == ["speed 3.5"]

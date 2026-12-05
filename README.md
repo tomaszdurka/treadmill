@@ -47,11 +47,11 @@ sends one speed change, and up, up, up, stop sends exactly one STOP.
 A 200 ms debounce lets presses merge. Only a write already on the wire
 cannot be cancelled.
 
-When the Bluetooth link is idle, `up`/`down` work from the last seen
-speed and the daemon reconnects behind the scenes. If the belt turns out
-to have been stopped meanwhile, the change is dropped rather than
-starting the belt; `treadmill status` shows this under "Last error".
-The first command after the daemon starts connects before answering.
+`up` and `speed` start a stopped belt; `down` below the slowest speed
+(or `speed 0`) stops it. When the Bluetooth link is idle, `up`/`down`
+work from the last seen speed and the daemon reconnects behind the
+scenes. The first command after the daemon starts connects before
+answering.
 
 ### Workouts
 
@@ -93,8 +93,6 @@ treadmill daemon run           # run in the foreground instead
   rejects `start`. The daemon waits and retries through both windows.
 * There is no pause command: the machine resumes at its minimum speed
   anyway, so stop and start again instead.
-* `up` and `down` refuse to start a stopped belt; starting is always an
-  explicit `start`.
 
 ## Development
 
