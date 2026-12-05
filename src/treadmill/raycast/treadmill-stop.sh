@@ -11,4 +11,4 @@
 # @raycast.description Stop the belt
 
 export PATH="$HOME/.local/bin:$PATH"
-exec treadmill stop
+exec treadmill stop --hud >/dev/null

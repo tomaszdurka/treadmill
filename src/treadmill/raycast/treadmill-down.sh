@@ -11,4 +11,4 @@
 # @raycast.description Slow down by 0.5 km/h
 
 export PATH="$HOME/.local/bin:$PATH"
-exec treadmill down 0.5
+exec treadmill down 0.5 --hud >/dev/null

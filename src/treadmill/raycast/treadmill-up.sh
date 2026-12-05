@@ -11,4 +11,4 @@
 # @raycast.description Speed up by 0.5 km/h
 
 export PATH="$HOME/.local/bin:$PATH"
-exec treadmill up 0.5
+exec treadmill up 0.5 --hud >/dev/null

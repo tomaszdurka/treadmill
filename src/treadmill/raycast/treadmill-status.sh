@@ -11,4 +11,4 @@
 # @raycast.description Show the current speed, distance and time
 
 export PATH="$HOME/.local/bin:$PATH"
-treadmill status | sed 's/[│┌┐└┘─┬┴┼]//g' | tr -s ' ' | awk 'NF {printf "%s · ", $0}' | sed 's/ · $//'; echo
+exec treadmill status --hud >/dev/null
