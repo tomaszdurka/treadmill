@@ -305,3 +305,19 @@ async def test_fresh_daemon_answers_from_the_saved_device_without_connecting(mon
     reply = await d.handle({"cmd": "up", "step": 0.5})
     assert reply["message"] == "0.5 km/h"  # state unknown, so counts up from a stopped belt
     assert d.intent is not None
+
+
+@pytest.mark.asyncio
+async def test_daemon_that_knows_nothing_still_answers_instantly(monkeypatch):
+    from treadmill import config
+
+    monkeypatch.setattr(config, "load_device", lambda: None)
+    d = daemon_mod.Daemon(show_hud=False)
+
+    async def must_not_connect():
+        raise AssertionError("connected before answering")
+
+    d._ensure_connected = must_not_connect  # type: ignore[method-assign]
+    assert (await d.handle({"cmd": "up", "step": 0.5}))["message"] == "0.5 km/h"
+    assert (await d.handle({"cmd": "speed", "kmh": 3.0}))["message"] == "3.0 km/h"
+    assert (await d.handle({"cmd": "start", "kmh": None}))["message"] == "starting at 0.5 km/h"

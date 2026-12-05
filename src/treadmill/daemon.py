@@ -210,7 +210,8 @@ class Daemon:
                 hud.notify(hud_text)
             else:
                 # Not confirmed yet: the machine may be off or out of range.
-                hud.notify(f"{hud_text} …")
+                # The bubble stays up until the loop confirms or fails.
+                hud.notify(f"{hud_text} …", hold=True)
                 intent.confirm_text = hud_text
         return self._version
 
@@ -351,7 +352,7 @@ class Daemon:
             lo, hi, step = rng
             kmh = min(max(kmh, lo), hi)
             return round(lo + round((kmh - lo) / step) * step, 2)
-        return round(kmh, 1)
+        return round(max(kmh, self._minimum_speed()), 1)  # range unknown yet: common FTMS defaults
 
     def _pending_speed(self) -> float | None:
         """Speed the daemon is currently driving toward, if any."""
@@ -364,8 +365,6 @@ class Daemon:
         speed means "stop". Only when the machine has never been seen does
         this connect first, to learn its speed range.
         """
-        if not self._cache:
-            await self._ensure_connected()
         self.last_error = None
         self.paused_from = None
         if kmh < self._minimum_speed() - 1e-6:
@@ -395,8 +394,6 @@ class Daemon:
                 await self._ensure_connected()
                 return self._reply("ok")
             case "start":
-                if not self._cache:
-                    await self._ensure_connected()
                 kmh = request.get("kmh")
                 if kmh is None:
                     assumed = self._assumed_speed()
@@ -417,8 +414,6 @@ class Daemon:
             case "pause":
                 if self.paused_from is not None:
                     return self._resume()
-                if not self._cache:
-                    await self._ensure_connected()
                 current = self._assumed_speed()
                 if not current:
                     if self.show_hud:
@@ -436,8 +431,6 @@ class Daemon:
             case "speed":
                 return await self._change_speed(float(request["kmh"]))
             case "up" | "down":
-                if not self._cache:
-                    await self._ensure_connected()
                 step = float(request.get("step", 0.5))
                 return await self._change_speed(self._assumed_speed() + (step if cmd == "up" else -step))
             case "workout":

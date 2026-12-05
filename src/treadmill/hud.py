@@ -19,6 +19,8 @@ import warnings
 from . import config
 
 SOCKET_PATH = config._config_dir() / "hud.sock"
+HOLD_PREFIX = "HOLD "  # a message with this prefix stays until the next message
+MAX_HOLD = 60.0  # safety net if the daemon never reports back
 FONT_SIZE = 136
 PAD_X, PAD_Y = 64, 30
 
@@ -34,13 +36,18 @@ def text_for(message: str) -> str:
     return message
 
 
-def notify(text: str) -> None:
-    """Show ``text`` without blocking: update a live overlay or spawn a detached one."""
-    if _send_to_existing(text):
+def notify(text: str, hold: bool = False) -> None:
+    """Show ``text`` without blocking: update a live overlay or spawn a detached one.
+
+    With ``hold`` the text stays on screen until the next message (or
+    ``MAX_HOLD``), for a pending value that is still unconfirmed.
+    """
+    message = (HOLD_PREFIX if hold else "") + text
+    if _send_to_existing(message):
         return
     with contextlib.suppress(OSError):
         subprocess.Popen(
-            [sys.executable, "-m", "treadmill.hud", text],
+            [sys.executable, "-m", "treadmill.hud", message],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -136,7 +143,6 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
         window.setFrame_display_(((x, y), (width, height)), True)
         label.setFrameOrigin_((PAD_X, PAD_Y))
 
-    layout(text)
     window.setAlphaValue_(1.0)
     window.orderFrontRegardless()
 
@@ -160,14 +166,20 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
                     if data:
                         newest = data.decode(errors="replace").strip() or newest
 
-    end = time.monotonic() + seconds
+    def deadline(message: str) -> tuple[str, float]:
+        if message.startswith(HOLD_PREFIX):
+            return message.removeprefix(HOLD_PREFIX), time.monotonic() + MAX_HOLD
+        return message, time.monotonic() + seconds
+
+    text, end = deadline(text)
+    layout(text)
     alpha = 1.0
     while True:
         if (new_text := poll()) is not None:
+            new_text, end = deadline(new_text)
             layout(new_text)
             alpha = 1.0
             window.setAlphaValue_(alpha)
-            end = time.monotonic() + seconds
         now = time.monotonic()
         if now >= end:
             alpha -= 1 / 12
@@ -179,4 +191,4 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
 
 
 if __name__ == "__main__":
-    show(" ".join(sys.argv[1:]) or "treadmill")
+    show(" ".join(sys.argv[1:]) or "treadmill")  # may carry HOLD_PREFIX from notify()
