@@ -79,8 +79,9 @@ async def test_rapid_ups_then_stop_sends_single_stop(fake):
             ups.append(asyncio.ensure_future(d.handle({"cmd": "up", "step": 0.5})))
             await asyncio.sleep(0.005)
         reply = await d.handle({"cmd": "stop"})
-        assert reply["message"] == "stopped"
+        assert reply["message"] == "stopping"
         await asyncio.gather(*ups)
+        await asyncio.sleep(0.2)  # let the loop act
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["stop"]
@@ -93,6 +94,7 @@ async def test_rapid_ups_collapse_to_one_write(fake):
     async def scenario(d):
         replies = await asyncio.gather(*(d.handle({"cmd": "up", "step": 0.5}) for _ in range(3)))
         assert [r["message"] for r in replies] == ["3.5 km/h", "4.0 km/h", "4.5 km/h"]
+        await asyncio.sleep(0.3)
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["speed 4.5"]
@@ -102,7 +104,8 @@ async def test_rapid_ups_collapse_to_one_write(fake):
 async def test_start_then_speed_waits_for_countdown(fake):
     async def scenario(d):
         reply = await d.handle({"cmd": "start", "kmh": 2.0})
-        assert reply["message"] == "running at 2.0 km/h"
+        assert reply["message"] == "starting at 2.0 km/h"
+        await asyncio.sleep(0.5)
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["start", "speed 2.0"]
@@ -111,6 +114,7 @@ async def test_start_then_speed_waits_for_countdown(fake):
 @pytest.mark.asyncio
 async def test_up_on_stopped_belt_is_refused(fake):
     async def scenario(d):
+        await d.handle({"cmd": "status"})  # learn that the belt is idle
         with pytest.raises(daemon_mod.DaemonError, match="idle"):
             await d.handle({"cmd": "up"})
 
@@ -121,10 +125,26 @@ async def test_up_on_stopped_belt_is_refused(fake):
 @pytest.mark.asyncio
 async def test_start_then_immediate_stop_never_starts(fake):
     async def scenario(d):
-        start = asyncio.ensure_future(d.handle({"cmd": "start", "kmh": 2.0}))
-        await asyncio.sleep(0)  # let the request register its intent
+        await d.handle({"cmd": "start", "kmh": 2.0})
         await d.handle({"cmd": "stop"})
-        await start
+        await asyncio.sleep(0.2)
 
     await run_daemon(fake, scenario)
     assert fake.commands == []
+
+
+@pytest.mark.asyncio
+async def test_up_while_disconnected_uses_last_seen_speed_and_is_abandoned_if_stopped(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.0)
+
+    async def scenario(d):
+        await d.handle({"cmd": "status"})  # cache: running at 3.0
+        await d._disconnect()
+        fake.state, fake.data = State.IDLE, TreadmillData(speed=0.0)  # someone stopped it meanwhile
+        reply = await d.handle({"cmd": "up", "step": 0.5})
+        assert reply["message"] == "3.5 km/h"  # instant, based on the last seen speed
+        await asyncio.sleep(0.3)
+        assert "start it first" in (d.last_error or "")
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == []  # never started the belt

@@ -39,11 +39,19 @@ on the next command (about 3 s).
 
 ### How commands combine
 
-The daemon keeps one intention, "run at X" or "be stopped", and a loop
-that drives the machine toward it. Each command overwrites the intention,
-so pressing up three times quickly sends one speed change, and up, up,
-up, stop sends exactly one STOP. A 200 ms debounce lets presses merge.
-Only a write already on the wire cannot be cancelled.
+Belt commands return immediately (about 0.1 s) with the new target; the
+daemon applies it in the background. It keeps one intention, "run at X"
+or "be stopped", and a loop that drives the machine toward it. Each
+command overwrites the intention, so pressing up three times quickly
+sends one speed change, and up, up, up, stop sends exactly one STOP.
+A 200 ms debounce lets presses merge. Only a write already on the wire
+cannot be cancelled.
+
+When the Bluetooth link is idle, `up`/`down` work from the last seen
+speed and the daemon reconnects behind the scenes. If the belt turns out
+to have been stopped meanwhile, the change is dropped rather than
+starting the belt; `treadmill status` shows this under "Last error".
+The first command after the daemon starts connects before answering.
 
 ### Workouts
 
