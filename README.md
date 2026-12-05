@@ -46,7 +46,7 @@ daemon applies it in the background. It keeps one intention, "run at X"
 or "be stopped", and a loop that drives the machine toward it. Each
 command overwrites the intention, so pressing up three times quickly
 sends one speed change, and up, up, up, stop sends exactly one STOP.
-The speed is written 1 s after the last press, so a run of presses lands as one change. Only a write already on the wire
+The speed is written 0.7 s after the last press, so a run of presses lands as one change. Only a write already on the wire
 cannot be cancelled.
 
 `up` and `speed` start a stopped belt; `down` below the slowest speed
