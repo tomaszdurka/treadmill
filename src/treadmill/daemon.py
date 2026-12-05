@@ -27,7 +27,7 @@ from .workout import Workout
 log = logging.getLogger(__name__)
 
 IDLE_DISCONNECT = 60.0  # seconds without commands before the BLE link is released
-DEBOUNCE = 0.75  # seconds after the last speed press before writing; each press restarts the wait
+DEBOUNCE = 0.5  # seconds after the last speed press before writing; each press restarts the wait
 START_WAIT = 20.0
 SPEED_WAIT = 4.0
 
