@@ -61,6 +61,8 @@ async def run_daemon(fake, scenario):
         return fake
 
     d._ensure_connected = ensure  # type: ignore[method-assign]
+    await ensure()
+    d._snapshot()  # like the daemon's warm-up connect: the cache knows the machine
     loop_task = asyncio.create_task(d._reconcile_loop())
     try:
         await scenario(d)

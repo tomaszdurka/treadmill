@@ -19,8 +19,10 @@ import warnings
 from . import config
 
 SOCKET_PATH = config._config_dir() / "hud.sock"
-HOLD_PREFIX = "HOLD "  # a message with this prefix stays until the next message
-MAX_HOLD = 60.0  # safety net if the daemon never reports back
+# Wire format over the HUD socket: "<how long>|<text>", where <how long> is
+# "hold" (stay until the next message), a number of seconds, or empty for the default.
+MAX_HOLD = 60.0  # safety net for a held message if the daemon never reports back
+DEFAULT_SECONDS = 1.2
 FONT_SIZE = 136
 PAD_X, PAD_Y = 64, 30
 
@@ -36,13 +38,15 @@ def text_for(message: str) -> str:
     return message
 
 
-def notify(text: str, hold: bool = False) -> None:
+def notify(text: str, hold: bool = False, seconds: float | None = None) -> None:
     """Show ``text`` without blocking: update a live overlay or spawn a detached one.
 
     With ``hold`` the text stays on screen until the next message (or
-    ``MAX_HOLD``), for a pending value that is still unconfirmed.
+    ``MAX_HOLD``), for a pending value that is still unconfirmed. ``seconds``
+    sets how long a normal message stays before fading.
     """
-    message = (HOLD_PREFIX if hold else "") + text
+    how_long = "hold" if hold else ("" if seconds is None else f"{seconds:g}")
+    message = f"{how_long}|{text}"
     if _send_to_existing(message):
         return
     with contextlib.suppress(OSError):
@@ -81,7 +85,7 @@ def _listen() -> socket.socket | None:
     return server
 
 
-def show(text: str, seconds: float = 1.2) -> None:
+def show(text: str, seconds: float = DEFAULT_SECONDS) -> None:
     """Display ``text`` centred low on the main screen; reuse the overlay if one is up."""
     if _send_to_existing(text):
         return
@@ -167,9 +171,15 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
                         newest = data.decode(errors="replace").strip() or newest
 
     def deadline(message: str) -> tuple[str, float]:
-        if message.startswith(HOLD_PREFIX):
-            return message.removeprefix(HOLD_PREFIX), time.monotonic() + MAX_HOLD
-        return message, time.monotonic() + seconds
+        how_long, sep, body = message.partition("|")
+        if not sep:
+            return message, time.monotonic() + seconds
+        if how_long == "hold":
+            return body, time.monotonic() + MAX_HOLD
+        try:
+            return body, time.monotonic() + (float(how_long) if how_long else seconds)
+        except ValueError:
+            return body, time.monotonic() + seconds
 
     text, end = deadline(text)
     layout(text)
@@ -191,4 +201,4 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
 
 
 if __name__ == "__main__":
-    show(" ".join(sys.argv[1:]) or "treadmill")  # may carry HOLD_PREFIX from notify()
+    show(" ".join(sys.argv[1:]) or "treadmill")  # may carry the "<how long>|" prefix from notify()
