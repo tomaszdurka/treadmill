@@ -20,7 +20,7 @@ from typing import Any
 
 from bleak.exc import BleakError
 
-from . import config, device
+from . import config, device, hud
 from .device import State, Treadmill
 from .workout import Workout
 
@@ -91,9 +91,12 @@ class DaemonError(Exception):
 
 
 class Daemon:
-    def __init__(self, address: str | None = None, idle_disconnect: float = IDLE_DISCONNECT):
+    def __init__(
+        self, address: str | None = None, idle_disconnect: float = IDLE_DISCONNECT, show_hud: bool = True
+    ):
         self.address = address
         self.idle_disconnect = idle_disconnect
+        self.show_hud = show_hud
         self.treadmill: Treadmill | None = None
         self._stack: contextlib.AsyncExitStack | None = None
         self._connect_lock = asyncio.Lock()
@@ -153,6 +156,13 @@ class Daemon:
             with contextlib.suppress(Exception):
                 await stack.aclose()
 
+    async def _warm_up(self) -> None:
+        """Connect once at startup so the first command does not have to wait."""
+        try:
+            await self._ensure_connected()
+        except Exception as exc:
+            log.info("warm-up connect failed: %s", exc)
+
     async def _idle_loop(self) -> None:
         while True:
             await asyncio.sleep(5)
@@ -174,6 +184,14 @@ class Daemon:
         self.intent = Intent(speed, self._version)
         self.last_activity = time.monotonic()
         self._wake.set()
+        if self.show_hud:
+            if speed is None:
+                text = "■ STOP"
+            elif self._cache.get("state") == "running":
+                text = f"{speed:.1f} km/h"
+            else:
+                text = f"▶ {speed:.1f} km/h"
+            hud.notify(text)
         return self._version
 
     async def _wait_settled(self, version: int, timeout: float) -> str | None:
@@ -434,7 +452,11 @@ class Daemon:
             socket_path.unlink()
         server = await asyncio.start_unix_server(self._serve_client, path=str(socket_path))
         socket_path.chmod(0o600)
-        tasks = [asyncio.create_task(self._reconcile_loop()), asyncio.create_task(self._idle_loop())]
+        tasks = [
+            asyncio.create_task(self._reconcile_loop()),
+            asyncio.create_task(self._idle_loop()),
+            asyncio.create_task(self._warm_up()),
+        ]
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, server.close)
@@ -465,7 +487,7 @@ async def _probe(socket_path) -> bool:
     return alive
 
 
-def main(address: str | None = None, idle_disconnect: float = IDLE_DISCONNECT) -> None:
-    daemon = Daemon(address, idle_disconnect)
+def main(address: str | None = None, idle_disconnect: float = IDLE_DISCONNECT, show_hud: bool = True) -> None:
+    daemon = Daemon(address, idle_disconnect, show_hud)
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(daemon.run())

@@ -11,6 +11,8 @@ from __future__ import annotations
 import contextlib
 import select
 import socket
+import subprocess
+import sys
 import time
 import warnings
 
@@ -30,6 +32,20 @@ def text_for(message: str) -> str:
     if message == "stopping":
         return "■ STOP"
     return message
+
+
+def notify(text: str) -> None:
+    """Show ``text`` without blocking: update a live overlay or spawn a detached one."""
+    if _send_to_existing(text):
+        return
+    with contextlib.suppress(OSError):
+        subprocess.Popen(
+            [sys.executable, "-m", "treadmill.hud", text],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
 
 def _send_to_existing(text: str) -> bool:
@@ -160,3 +176,7 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
             window.setAlphaValue_(alpha)
         spin(0.03)
     window.orderOut_(None)
+
+
+if __name__ == "__main__":
+    show(" ".join(sys.argv[1:]) or "treadmill")

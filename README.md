@@ -72,8 +72,12 @@ returns immediately. `treadmill stop` ends a workout at any time.
 `treadmill raycast` writes Script Commands for faster, slower, start,
 stop and status to `~/.config/treadmill/raycast`. In Raycast: Settings,
 Extensions, +, Add Script Directory, pick that folder, then assign a
-hotkey to each command. The result shows as a toast, for example
-"4.0 km/h".
+hotkey to each command.
+
+Every command, from a hotkey, the terminal or an automation, makes the
+daemon show the new target as a large overlay on screen for a second
+(`treadmill daemon run --no-hud` turns it off; `treadmill hud TEXT`
+tests it).
 
 ### Daemon
 

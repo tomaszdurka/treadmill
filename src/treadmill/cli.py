@@ -29,7 +29,6 @@ console = Console()
 err_console = Console(stderr=True)
 
 StepArg = Annotated[float, typer.Argument(min=0.05, help="Change in km/h.")]
-HudOpt = Annotated[bool, typer.Option("--hud", help="Also show the result as a large overlay on screen.")]
 
 
 @app.callback()
@@ -55,12 +54,8 @@ def ask(payload: dict[str, Any], timeout: float = 40.0) -> dict[str, Any]:
         raise typer.Exit(1) from None
 
 
-def say(reply: dict[str, Any], hud: bool = False) -> None:
+def say(reply: dict[str, Any]) -> None:
     console.print(f"[green]{reply['message']}[/]")
-    if hud:
-        from . import hud as overlay
-
-        overlay.show(overlay.text_for(reply["message"]))
 
 
 # -- belt commands ----------------------------------------------------------
@@ -71,36 +66,33 @@ def start(
     speed: Annotated[
         float | None, typer.Argument(help="Speed in km/h. Default: the slowest supported.")
     ] = None,
-    hud: HudOpt = False,
 ) -> None:
     """Start the belt at SPEED. The machine counts down 3 seconds first."""
-    say(ask({"cmd": "start", "kmh": speed}), hud)
+    say(ask({"cmd": "start", "kmh": speed}))
 
 
 @app.command(name="speed")
-def set_speed(
-    speed: Annotated[float, typer.Argument(help="Target speed in km/h.")], hud: HudOpt = False
-) -> None:
+def set_speed(speed: Annotated[float, typer.Argument(help="Target speed in km/h.")]) -> None:
     """Set the belt speed."""
-    say(ask({"cmd": "speed", "kmh": speed}), hud)
+    say(ask({"cmd": "speed", "kmh": speed}))
 
 
 @app.command()
-def up(step: StepArg = 0.5, hud: HudOpt = False) -> None:
+def up(step: StepArg = 0.5) -> None:
     """Speed up by STEP km/h (default 0.5). Rapid presses are merged."""
-    say(ask({"cmd": "up", "step": step}), hud)
+    say(ask({"cmd": "up", "step": step}))
 
 
 @app.command()
-def down(step: StepArg = 0.5, hud: HudOpt = False) -> None:
+def down(step: StepArg = 0.5) -> None:
     """Slow down by STEP km/h (default 0.5). Rapid presses are merged."""
-    say(ask({"cmd": "down", "step": step}), hud)
+    say(ask({"cmd": "down", "step": step}))
 
 
 @app.command()
-def stop(hud: HudOpt = False) -> None:
+def stop() -> None:
     """Stop the belt (and any running workout)."""
-    say(ask({"cmd": "stop"}), hud)
+    say(ask({"cmd": "stop"}))
 
 
 def _fmt_time(seconds: int | None) -> str:
@@ -135,20 +127,11 @@ def _status_table(state: dict[str, Any]) -> Table:
 @app.command()
 def status(
     watch: Annotated[bool, typer.Option("--watch", "-w", help="Keep updating until Ctrl-C.")] = False,
-    hud: HudOpt = False,
 ) -> None:
     """Show the current speed, distance and time."""
     state = ask({"cmd": "status"})["state"]
     if not watch:
         console.print(_status_table(state))
-        if hud:
-            from . import hud as overlay
-
-            speed = state.get("speed")
-            text = (
-                f"{speed:.1f} km/h" if state["state"] == "running" and speed is not None else state["state"]
-            )
-            overlay.show(text, seconds=2.0)
         return
     try:
         with Live(_status_table(state), console=console, refresh_per_second=2) as live:
@@ -275,11 +258,14 @@ def daemon_run(
             "--idle-disconnect", help="Seconds without commands before releasing the Bluetooth link."
         ),
     ] = 60.0,
+    show_hud: Annotated[
+        bool, typer.Option("--hud/--no-hud", help="Show a large on-screen overlay on every command.")
+    ] = True,
 ) -> None:
     """Run the daemon in the foreground (launchd uses this)."""
     from . import daemon
 
-    daemon.main(device_address, idle_disconnect)
+    daemon.main(device_address, idle_disconnect, show_hud)
 
 
 @daemon_app.command("install")
@@ -337,6 +323,14 @@ def daemon_logs(lines: Annotated[int, typer.Option("--lines", "-n")] = 50) -> No
         console.print(f"No log at {launchd.LOG_FILE}")
         return
     console.print("\n".join(content), highlight=False, markup=False)
+
+
+@app.command(name="hud")
+def hud_cmd(text: Annotated[list[str], typer.Argument(help="Text to show.")]) -> None:
+    """Show TEXT in the large on-screen overlay (for testing the HUD)."""
+    from . import hud
+
+    hud.show(" ".join(text), seconds=2.0)
 
 
 # -- raycast ---------------------------------------------------------------------
