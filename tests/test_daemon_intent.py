@@ -243,3 +243,25 @@ async def test_pause_and_resume_skip_the_debounce(fake, monkeypatch):
         assert fake.commands == ["speed 0.5", "speed 3.5"]
 
     await run_daemon(fake, scenario)
+
+
+@pytest.mark.asyncio
+async def test_pause_at_minimum_still_pauses_without_error(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=0.5)
+
+    async def scenario(d):
+        assert (await d.handle({"cmd": "pause"}))["message"] == "paused at 0.5 km/h (was 0.5)"
+        await asyncio.sleep(0.1)
+        assert (await d.handle({"cmd": "pause"}))["message"] == "resumed at 0.5 km/h"
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == []  # nothing to write, the belt is already at 0.5
+
+
+@pytest.mark.asyncio
+async def test_pause_on_stopped_belt_is_not_an_error(fake):
+    async def scenario(d):
+        assert (await d.handle({"cmd": "pause"}))["message"] == "the belt is stopped"
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == []

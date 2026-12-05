@@ -398,11 +398,11 @@ class Daemon:
                     await self._ensure_connected()
                 current = self._assumed_speed()
                 if not current:
-                    raise DaemonError("the belt is not running")
+                    if self.show_hud:
+                        hud.notify("■ STOPPED")
+                    return self._reply("the belt is stopped")
                 minimum = self._minimum_speed()
-                if current <= minimum + 1e-6:
-                    raise DaemonError(f"already at the slowest speed ({minimum:.1f} km/h)")
-                self.paused_from = current
+                self.paused_from = current  # at the minimum already this is a no-op write, still "paused"
                 self.last_error = None
                 self._set_intent(minimum, hud_text="PAUSED", immediate=True)
                 return self._reply(f"paused at {minimum:.1f} km/h (was {current:.1f})")
