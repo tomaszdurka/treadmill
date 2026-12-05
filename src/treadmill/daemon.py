@@ -211,7 +211,7 @@ class Daemon:
             else:
                 # Not confirmed yet: the machine may be off or out of range.
                 # The bubble stays up until the loop confirms or fails.
-                hud.notify(f"{hud_text} …", hold=True)
+                hud.notify(hud_text, hold=True)
                 intent.confirm_text = hud_text
         return self._version
 
@@ -253,10 +253,7 @@ class Daemon:
                 if intent is not None:
                     self._resolve_waiters(intent.version, str(exc))
                 if self.show_hud:
-                    hud.notify(
-                        "✕ treadmill not found" if isinstance(exc, BleakError) else "✕ treadmill error",
-                        seconds=3.0,
-                    )
+                    hud.notify("✕ offline" if isinstance(exc, BleakError) else "✕ error", seconds=3.0)
                 await self._disconnect()
 
     async def _reconcile(self) -> None:

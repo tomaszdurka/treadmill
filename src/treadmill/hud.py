@@ -133,11 +133,17 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
     )
     content = window.contentView()
     content.setWantsLayer_(True)
-    content.layer().setBackgroundColor_(AppKit.NSColor.colorWithWhite_alpha_(0.08, 0.82).CGColor())
+    NORMAL_BG = AppKit.NSColor.colorWithWhite_alpha_(0.08, 0.82)
     content.layer().setCornerRadius_(40)
     content.addSubview_(label)
 
     def layout(new_text: str) -> None:
+        error = new_text.startswith("✕")
+        content.layer().setBackgroundColor_(
+            (
+                AppKit.NSColor.colorWithRed_green_blue_alpha_(0.55, 0.1, 0.1, 0.88) if error else NORMAL_BG
+            ).CGColor()
+        )
         label.setStringValue_(new_text)
         label.sizeToFit()
         width = label.frame().size.width + 2 * PAD_X

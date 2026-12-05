@@ -52,8 +52,8 @@ cannot be cancelled.
 `up` and `speed` start a stopped belt; `down` below the slowest speed
 (or `speed 0`) stops it. When the Bluetooth link is idle, `up`/`down`
 work from the last seen speed and the daemon reconnects behind the
-scenes; the overlay then shows the target with an ellipsis until the
-machine confirms it, and "✕ treadmill not found" if it cannot be reached.
+scenes; the overlay then holds the target on screen until the machine
+confirms it, or shows a red "✕ offline" if it cannot be reached.
 The first command after the daemon starts connects before answering.
 
 ### Workouts
