@@ -29,6 +29,9 @@ RAYCAST_DIR = _config_dir() / "raycast"
 class SavedDevice:
     address: str
     name: str | None = None
+    speed_range: list[float] | None = (
+        None  # [min, max, step] km/h, so the daemon can answer before connecting
+    )
 
 
 def load_device() -> SavedDevice | None:
@@ -38,7 +41,7 @@ def load_device() -> SavedDevice | None:
         return None
     if not isinstance(raw, dict) or "address" not in raw:
         return None
-    return SavedDevice(address=raw["address"], name=raw.get("name"))
+    return SavedDevice(address=raw["address"], name=raw.get("name"), speed_range=raw.get("speed_range"))
 
 
 def save_device(device: SavedDevice) -> None:

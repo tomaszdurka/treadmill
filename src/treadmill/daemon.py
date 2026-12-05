@@ -110,6 +110,9 @@ class Daemon:
         self.last_activity = time.monotonic()
         self.workout: WorkoutRun | None = None
         self._cache: dict[str, Any] = {}  # last snapshot of the machine, kept across disconnects
+        if (saved := config.load_device()) and saved.speed_range:
+            # Enough to answer commands before the first connection of this run.
+            self._cache = {"device": saved.name, "state": "unknown", "speed_range": saved.speed_range}
         self.paused_from: float | None = None  # speed to go back to after `pause`
 
     # -- connection ------------------------------------------------------
@@ -126,7 +129,14 @@ class Daemon:
             treadmill = await stack.enter_async_context(
                 device.connect(ble_device, on_disconnect=self._on_disconnected)
             )
-            config.save_device(config.SavedDevice(ble_device.address, ble_device.name))
+            rng = treadmill.speed_range
+            config.save_device(
+                config.SavedDevice(
+                    ble_device.address,
+                    ble_device.name,
+                    [rng.minimum, rng.maximum, rng.increment] if rng else None,
+                )
+            )
             self._stack, self.treadmill = stack, treadmill
             self._snapshot()  # refresh the cache from the live machine
             log.info("connected, state %s", treadmill.state.value)

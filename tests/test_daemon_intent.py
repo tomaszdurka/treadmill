@@ -287,3 +287,21 @@ async def test_unreachable_treadmill_fails_the_intent_and_records_the_error(fake
         assert "not found" in d.last_error
     finally:
         loop_task.cancel()
+
+
+@pytest.mark.asyncio
+async def test_fresh_daemon_answers_from_the_saved_device_without_connecting(monkeypatch):
+    from treadmill import config
+
+    monkeypatch.setattr(
+        config, "load_device", lambda: config.SavedDevice("addr", "YS", speed_range=[0.5, 6.1, 0.1])
+    )
+    d = daemon_mod.Daemon(show_hud=False)
+
+    async def must_not_connect():
+        raise AssertionError("connected before answering")
+
+    d._ensure_connected = must_not_connect  # type: ignore[method-assign]
+    reply = await d.handle({"cmd": "up", "step": 0.5})
+    assert reply["message"] == "0.5 km/h"  # state unknown, so counts up from a stopped belt
+    assert d.intent is not None
