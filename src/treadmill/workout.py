@@ -29,6 +29,19 @@ class Workout:
     def total_seconds(self) -> float:
         return sum(s.seconds for s in self.segments)
 
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "segments": [{"speed": s.speed, "seconds": s.seconds} for s in self.segments],
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> Workout:
+        segments = tuple(Segment(float(s["speed"]), float(s["seconds"])) for s in raw["segments"])
+        if not segments:
+            raise ValueError("workout has no segments")
+        return cls(name=str(raw.get("name", "workout")), segments=segments)
+
 
 def format_duration(seconds: float) -> str:
     """``90`` -> ``1m30s``, ``45`` -> ``45s``, ``3600`` -> ``1h00m``."""

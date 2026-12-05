@@ -313,8 +313,16 @@ class Treadmill:
 
 
 @contextlib.asynccontextmanager
-async def connect(device: BLEDevice | str, timeout: float = 20.0) -> AsyncIterator[Treadmill]:
-    async with BleakClient(device, timeout=timeout) as client:
+async def connect(
+    device: BLEDevice | str,
+    timeout: float = 20.0,
+    on_disconnect: Callable[[], None] | None = None,
+) -> AsyncIterator[Treadmill]:
+    def _disconnected(_client: BleakClient) -> None:
+        if on_disconnect:
+            on_disconnect()
+
+    async with BleakClient(device, timeout=timeout, disconnected_callback=_disconnected) as client:
         treadmill = Treadmill(client, getattr(device, "name", None))
         await treadmill._setup()
         yield treadmill
