@@ -23,8 +23,7 @@ SOCKET_PATH = config._config_dir() / "hud.sock"
 # "hold" (stay until the next message), a number of seconds, or empty for the default.
 MAX_HOLD = 60.0  # safety net for a held message if the daemon never reports back
 DEFAULT_SECONDS = 1.2
-FONT_SIZE = 136
-PAD_X, PAD_Y = 64, 30
+FONT_SCALE = 0.09  # font size as a fraction of the screen height, so laptops and big displays match
 
 
 def text_for(message: str) -> str:
@@ -114,12 +113,14 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
     app = AppKit.NSApplication.sharedApplication()
     app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
 
-    label = AppKit.NSTextField.labelWithString_(text)
-    label.setFont_(AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(FONT_SIZE, AppKit.NSFontWeightBold))
-    label.setTextColor_(AppKit.NSColor.whiteColor())
-    label.setFrameOrigin_((PAD_X, PAD_Y))
-
     screen = AppKit.NSScreen.mainScreen().frame()
+    font_size = round(screen.size.height * FONT_SCALE)
+    pad_x, pad_y = round(font_size * 0.47), round(font_size * 0.22)
+
+    label = AppKit.NSTextField.labelWithString_(text)
+    label.setFont_(AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(font_size, AppKit.NSFontWeightBold))
+    label.setTextColor_(AppKit.NSColor.whiteColor())
+    label.setFrameOrigin_((pad_x, pad_y))
     window = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
         ((0, 0), (10, 10)), AppKit.NSWindowStyleMaskBorderless, AppKit.NSBackingStoreBuffered, False
     )
@@ -134,7 +135,7 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
     content = window.contentView()
     content.setWantsLayer_(True)
     NORMAL_BG = AppKit.NSColor.colorWithWhite_alpha_(0.08, 0.82)
-    content.layer().setCornerRadius_(40)
+    content.layer().setCornerRadius_(round(font_size * 0.3))
     content.addSubview_(label)
 
     def layout(new_text: str) -> None:
@@ -146,12 +147,12 @@ def _run_overlay(server: socket.socket, text: str, seconds: float) -> None:
         )
         label.setStringValue_(new_text)
         label.sizeToFit()
-        width = label.frame().size.width + 2 * PAD_X
-        height = label.frame().size.height + 2 * PAD_Y
+        width = label.frame().size.width + 2 * pad_x
+        height = label.frame().size.height + 2 * pad_y
         x = screen.origin.x + (screen.size.width - width) / 2
         y = screen.origin.y + screen.size.height * 0.18
         window.setFrame_display_(((x, y), (width, height)), True)
-        label.setFrameOrigin_((PAD_X, PAD_Y))
+        label.setFrameOrigin_((pad_x, pad_y))
 
     window.setAlphaValue_(1.0)
     window.orderFrontRegardless()
