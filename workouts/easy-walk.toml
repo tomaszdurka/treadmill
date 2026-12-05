@@ -1,0 +1,13 @@
+name = "Easy walk"
+
+[[segments]]
+speed = 2.5
+minutes = 3
+
+[[segments]]
+speed = 4.0
+minutes = 20
+
+[[segments]]
+speed = 2.5
+minutes = 2

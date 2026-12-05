@@ -1,0 +1,29 @@
+name = "Walking intervals"
+
+[[segments]]
+speed = 3.0
+minutes = 3
+
+[[segments]]
+speed = 5.5
+minutes = 2
+
+[[segments]]
+speed = 3.5
+minutes = 2
+
+[[segments]]
+speed = 5.5
+minutes = 2
+
+[[segments]]
+speed = 3.5
+minutes = 2
+
+[[segments]]
+speed = 5.5
+minutes = 2
+
+[[segments]]
+speed = 3.0
+minutes = 3
