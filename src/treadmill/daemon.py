@@ -27,7 +27,7 @@ from .workout import Workout
 log = logging.getLogger(__name__)
 
 IDLE_DISCONNECT = 60.0  # seconds without commands before the BLE link is released
-DEBOUNCE = 0.5  # seconds after the last speed press before writing; each press restarts the wait
+DEBOUNCE = 1.0  # seconds after the last speed press before writing; each press restarts the wait
 START_WAIT = 20.0
 SPEED_WAIT = 4.0
 
@@ -260,6 +260,10 @@ class Daemon:
                     log.info("speed -> %.1f km/h", intent.speed)
                     await treadmill.set_speed(intent.speed)
                     await treadmill.wait_for_data(timeout=1.5)
+            if self.intent is not intent:
+                # A newer command arrived while we were busy; let the outer
+                # loop debounce it instead of writing it straight away.
+                return
 
     # -- requests -----------------------------------------------------------
 

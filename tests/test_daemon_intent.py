@@ -171,3 +171,27 @@ async def test_up_while_disconnected_uses_last_seen_speed(fake):
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["speed 3.5"]
+
+
+@pytest.mark.asyncio
+async def test_press_during_a_write_is_debounced_not_written_immediately(fake, monkeypatch):
+    """Presses arriving while the loop is busy applying the previous one must still wait."""
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.0)
+    monkeypatch.setattr(daemon_mod, "DEBOUNCE", 0.1)
+
+    async def slow_wait(timeout=1.0):
+        await asyncio.sleep(0.2)  # the machine takes a while to echo the new speed
+        return fake.data
+
+    fake.wait_for_data = slow_wait
+
+    async def scenario(d):
+        await d.handle({"cmd": "up", "step": 0.5})  # 3.5
+        await asyncio.sleep(0.15)  # debounce passed, write done, loop now inside wait_for_data
+        await d.handle({"cmd": "up", "step": 0.5})  # 4.0
+        await asyncio.sleep(0.05)
+        await d.handle({"cmd": "up", "step": 0.5})  # 4.5
+        await asyncio.sleep(0.6)
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == ["speed 3.5", "speed 4.5"]
