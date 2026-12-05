@@ -64,6 +64,7 @@ def plan(target_speed: float | None, state: State, reported_speed: float | None)
 class Intent:
     speed: float | None  # None = stopped
     version: int
+    immediate: bool = False  # skip the debounce (stop, pause, resume)
 
 
 @dataclass
@@ -180,9 +181,9 @@ class Daemon:
 
     # -- intent ------------------------------------------------------------
 
-    def _set_intent(self, speed: float | None, hud_text: str | None = None) -> int:
+    def _set_intent(self, speed: float | None, hud_text: str | None = None, immediate: bool = False) -> int:
         self._version += 1
-        self.intent = Intent(speed, self._version)
+        self.intent = Intent(speed, self._version, immediate or speed is None)
         self.last_activity = time.monotonic()
         self._wake.set()
         if self.show_hud:
@@ -221,7 +222,7 @@ class Daemon:
         while True:
             await self._wake.wait()
             self._wake.clear()
-            if self.intent is not None and self.intent.speed is not None:
+            if self.intent is not None and not self.intent.immediate:
                 await asyncio.sleep(DEBOUNCE)
                 if self._wake.is_set():
                     continue  # a newer command arrived; debounce again
@@ -356,7 +357,7 @@ class Daemon:
         speed, self.paused_from = self.paused_from, None
         assert speed is not None
         self.last_error = None
-        self._set_intent(speed)
+        self._set_intent(speed, immediate=True)
         return self._reply(f"resumed at {speed:.1f} km/h")
 
     def _reply(self, message: str) -> dict[str, Any]:
@@ -403,7 +404,7 @@ class Daemon:
                     raise DaemonError(f"already at the slowest speed ({minimum:.1f} km/h)")
                 self.paused_from = current
                 self.last_error = None
-                self._set_intent(minimum, hud_text="PAUSED")
+                self._set_intent(minimum, hud_text="PAUSED", immediate=True)
                 return self._reply(f"paused at {minimum:.1f} km/h (was {current:.1f})")
             case "resume":
                 if self.paused_from is None:

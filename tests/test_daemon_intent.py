@@ -227,3 +227,19 @@ async def test_speed_change_while_paused_forgets_the_pause(fake):
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["speed 0.5", "speed 1.0"]
+
+
+@pytest.mark.asyncio
+async def test_pause_and_resume_skip_the_debounce(fake, monkeypatch):
+    monkeypatch.setattr(daemon_mod, "DEBOUNCE", 5.0)  # would dwarf the test if applied
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.5)
+
+    async def scenario(d):
+        await d.handle({"cmd": "pause"})
+        await asyncio.sleep(0.1)
+        assert fake.commands == ["speed 0.5"]
+        await d.handle({"cmd": "pause"})
+        await asyncio.sleep(0.1)
+        assert fake.commands == ["speed 0.5", "speed 3.5"]
+
+    await run_daemon(fake, scenario)
