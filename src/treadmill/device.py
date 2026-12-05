@@ -157,6 +157,8 @@ class Treadmill:
             await self._client.start_notify(ftms.CHAR_TRAINING_STATUS, self._on_training_status)
         except Exception:
             log.debug("training status not available", exc_info=True)
+        # The state needs one data sample; the machine sends them about once a second.
+        await self.wait_for_data(timeout=3.0)
 
     def _on_training_status(self, _sender, payload: bytearray) -> None:
         status = ftms.parse_training_status(bytes(payload))
@@ -271,8 +273,12 @@ class Treadmill:
         await self.wait_until_running()
 
     async def stop(self) -> bool:
-        """Stop the belt. Returns False if it was not running or paused."""
-        if self.state not in (State.RUNNING, State.PAUSED, State.STARTING):
+        """Stop the belt. Returns False if it was already stopped.
+
+        When the state is unknown the command is sent anyway: a redundant
+        STOP is harmless, a missed one is not.
+        """
+        if self.state in (State.IDLE, State.STOPPING):
             return False
         await self.request_control()
         await self._command(OpCode.STOP_OR_PAUSE, bytes([StopParam.STOP]))
