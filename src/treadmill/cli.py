@@ -64,7 +64,18 @@ def run(coro: Awaitable[None]) -> None:
 
 @asynccontextmanager
 async def connected(address: str | None):
-    """Resolve, connect to, and remember the treadmill."""
+    """Resolve, connect to, and remember the treadmill.
+
+    Holds a cross-process lock for the whole session so that commands
+    fired in quick succession queue up instead of racing each other.
+    """
+    with config.exclusive(on_wait=lambda: console.print("[dim]Waiting for another treadmill command...[/]")):
+        async with _connected(address) as treadmill:
+            yield treadmill
+
+
+@asynccontextmanager
+async def _connected(address: str | None):
     saved = config.load_device()
     target_address = address or saved.address if (address or saved) else None
     if target_address:
