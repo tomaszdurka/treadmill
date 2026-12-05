@@ -217,6 +217,7 @@ class Treadmill:
     async def _command(self, opcode: OpCode, params: bytes = b"") -> None:
         while not self._responses.empty():
             self._responses.get_nowait()
+        log.info("write %s %s", opcode.name, params.hex() or "-")
         await self._client.write_gatt_char(ftms.CHAR_CONTROL_POINT, bytes([opcode]) + params, response=True)
         try:
             while True:
@@ -242,7 +243,7 @@ class Treadmill:
             except FtmsError as exc:
                 if exc.result != ResultCode.OPERATION_FAILED or attempt == BUSY_RETRIES:
                     raise
-                log.debug("%s rejected as busy, retrying (%d)", opcode.name, attempt)
+                log.info("%s rejected as busy, retrying (%d)", opcode.name, attempt)
                 await asyncio.sleep(BUSY_RETRY_DELAY)
 
     async def request_control(self) -> None:
