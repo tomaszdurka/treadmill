@@ -91,14 +91,8 @@ def down(step: StepArg = 0.5) -> None:
 
 @app.command()
 def pause() -> None:
-    """Drop to the slowest speed and remember the current one; run again (or `resume`) to go back."""
+    """Drop to the slowest speed and remember the current one; run again to go back."""
     say(ask({"cmd": "pause"}))
-
-
-@app.command()
-def resume() -> None:
-    """Return to the speed from before `pause`."""
-    say(ask({"cmd": "resume"}))
 
 
 @app.command()

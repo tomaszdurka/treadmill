@@ -28,7 +28,6 @@ treadmill speed 4.5            # set speed (the machine ramps on its own)
 treadmill up                   # +0.5 km/h (or `treadmill up 1`)
 treadmill down                 # -0.5 km/h
 treadmill pause                # drop to 0.5 km/h, remembering the speed; again = resume
-treadmill resume               # back to the speed from before pause
 treadmill stop                 # stop the belt
 treadmill status --watch       # live speed, distance, time
 treadmill info                 # supported speed range
@@ -101,7 +100,9 @@ treadmill daemon run           # run in the foreground instead
   rejects `start`. The daemon waits and retries through both windows.
 * `pause` does not use the machine's own pause, which stops the belt and
   comes back only through the start countdown at the minimum speed. It
-  just drops to the slowest speed so `resume` is a single write.
+  just drops to the slowest speed so resuming is a single write. Any
+  other speed command while paused simply sets that speed and forgets
+  the pause.
 
 ## Development
 

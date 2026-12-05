@@ -403,7 +403,7 @@ class Daemon:
                     raise DaemonError(f"already at the slowest speed ({minimum:.1f} km/h)")
                 self.paused_from = current
                 self.last_error = None
-                self._set_intent(minimum, hud_text=f"❙❙ {minimum:.1f} km/h")
+                self._set_intent(minimum, hud_text="PAUSED")
                 return self._reply(f"paused at {minimum:.1f} km/h (was {current:.1f})")
             case "resume":
                 if self.paused_from is None:
