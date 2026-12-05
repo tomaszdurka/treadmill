@@ -19,6 +19,8 @@ Or install the `treadmill` command into your PATH with `uv tool install .`.
 treadmill scan                 # find treadmills nearby
 treadmill start 3.0            # start the belt at 3 km/h
 treadmill speed 4.5            # change speed (the machine ramps on its own)
+treadmill up                   # +0.5 km/h (or `treadmill up 1`)
+treadmill down                 # -0.5 km/h
 treadmill status --watch       # live speed, distance, time
 treadmill stop                 # stop the belt
 treadmill info                 # supported speed range
@@ -44,6 +46,14 @@ treadmill workout --file workouts/intervals.toml
 ```
 
 The belt stops when the workout ends or when you press Ctrl-C.
+
+### Keyboard shortcuts (Raycast)
+
+`raycast/` holds Raycast Script Commands for faster, slower, start and
+stop. In Raycast open Settings, Extensions, Script Commands, Add
+Directories and pick the `raycast` folder, then assign a hotkey to each
+command (for example ⌃⌥↑ and ⌃⌥↓). They call the `treadmill` command
+installed with `uv tool install -e .`.
 
 ## Notes on the hardware
 

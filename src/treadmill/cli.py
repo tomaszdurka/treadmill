@@ -147,6 +147,28 @@ def set_speed(
     run(_speed())
 
 
+StepArg = Annotated[float, typer.Argument(min=0.05, help="Change in km/h.")]
+
+
+async def _nudge(device_address: str | None, delta: float) -> None:
+    async with connected(device_address) as treadmill:
+        current = await treadmill.current_speed()
+        sent = await treadmill.set_speed(current + delta)
+        console.print(f"[green]{current:.1f} km/h → {sent:.1f} km/h[/]")
+
+
+@app.command()
+def up(step: StepArg = 0.5, device_address: DeviceOpt = None) -> None:
+    """Speed up by STEP km/h (default 0.5)."""
+    run(_nudge(device_address, step))
+
+
+@app.command()
+def down(step: StepArg = 0.5, device_address: DeviceOpt = None) -> None:
+    """Slow down by STEP km/h (default 0.5)."""
+    run(_nudge(device_address, -step))
+
+
 @app.command()
 def stop(device_address: DeviceOpt = None) -> None:
     """Stop the belt."""
