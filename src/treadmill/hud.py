@@ -17,8 +17,8 @@ import warnings
 from . import config
 
 SOCKET_PATH = config._config_dir() / "hud.sock"
-FONT_SIZE = 170
-PAD_X, PAD_Y = 80, 36
+FONT_SIZE = 136
+PAD_X, PAD_Y = 64, 30
 
 
 def text_for(message: str) -> str:
