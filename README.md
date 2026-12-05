@@ -12,12 +12,13 @@ merge instead of queueing.
 ## Install
 
 ```sh
-uv tool install -e .        # puts `treadmill` on your PATH (editable: runs this checkout)
+uv tool install .           # copies the code; puts `treadmill` on your PATH
 treadmill daemon install    # LaunchAgent: starts at login, connects on demand
+treadmill raycast           # optional: write Raycast script commands for hotkeys
 ```
 
-`uv tool install .` without `-e` gives a copied install that does not
-depend on the checkout. After code changes run `treadmill daemon restart`.
+The install is independent of this checkout. To deploy a change, run
+`uv tool install --reinstall .` and `treadmill daemon restart`.
 
 ## Usage
 
@@ -68,10 +69,11 @@ returns immediately. `treadmill stop` ends a workout at any time.
 
 ### Keyboard shortcuts (Raycast)
 
-`raycast/` holds Raycast Script Commands for faster, slower, start, stop
-and status. In Raycast: Settings, Extensions, +, Add Script Directory,
-pick the `raycast` folder, then assign a hotkey to each command. The
-result shows as a toast, for example "4.0 km/h".
+`treadmill raycast` writes Script Commands for faster, slower, start,
+stop and status to `~/.config/treadmill/raycast`. In Raycast: Settings,
+Extensions, +, Add Script Directory, pick that folder, then assign a
+hotkey to each command. The result shows as a toast, for example
+"4.0 km/h".
 
 ### Daemon
 
@@ -96,7 +98,16 @@ treadmill daemon run           # run in the foreground instead
 
 ## Development
 
+The checkout runs separately from the installed tool. `TREADMILL_HOME`
+gives it its own socket and device file so the two daemons do not clash:
+
 ```sh
+export TREADMILL_HOME=.dev
+uv run treadmill daemon run          # dev daemon in the foreground
+uv run treadmill up                  # in another shell, same TREADMILL_HOME
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
+
+Only one daemon can hold the Bluetooth link at a time; the installed one
+releases it after a minute without commands.

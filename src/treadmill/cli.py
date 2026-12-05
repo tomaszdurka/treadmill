@@ -322,5 +322,31 @@ def daemon_logs(lines: Annotated[int, typer.Option("--lines", "-n")] = 50) -> No
     console.print("\n".join(content), highlight=False, markup=False)
 
 
+# -- raycast ---------------------------------------------------------------------
+
+
+@app.command()
+def raycast() -> None:
+    """Write the Raycast Script Commands to the config dir and say how to add them."""
+    import shutil
+    from importlib import resources
+
+    config.RAYCAST_DIR.mkdir(parents=True, exist_ok=True)
+    source = resources.files("treadmill") / "raycast"
+    names = []
+    for entry in source.iterdir():
+        if entry.name.endswith(".sh"):
+            target = config.RAYCAST_DIR / entry.name
+            with resources.as_file(entry) as path:
+                shutil.copyfile(path, target)
+            target.chmod(0o755)
+            names.append(entry.name)
+    console.print(f"Wrote {len(names)} script commands to [bold]{config.RAYCAST_DIR}[/]")
+    console.print(
+        "In Raycast: Settings → Extensions → + → Add Script Directory, pick that folder, "
+        "then assign hotkeys to the Treadmill commands."
+    )
+
+
 def main() -> None:
     app()

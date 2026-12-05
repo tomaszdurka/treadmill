@@ -9,12 +9,20 @@ from pathlib import Path
 
 
 def _config_dir() -> Path:
+    """Where the daemon socket, device file and Raycast scripts live.
+
+    ``TREADMILL_HOME`` overrides it so a development checkout can run its
+    own daemon next to the installed one.
+    """
+    if override := os.environ.get("TREADMILL_HOME"):
+        return Path(override).expanduser().resolve()
     base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
     return Path(base) / "treadmill"
 
 
 DEVICE_FILE = _config_dir() / "device.json"
 SOCKET_PATH = _config_dir() / "daemon.sock"
+RAYCAST_DIR = _config_dir() / "raycast"
 
 
 @dataclass
