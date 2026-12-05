@@ -254,7 +254,8 @@ class Daemon:
                     self._resolve_waiters(intent.version, str(exc))
                 if self.show_hud:
                     hud.notify(
-                        "✕ treadmill not found" if isinstance(exc, BleakError) else "✕ treadmill error"
+                        "✕ treadmill not found" if isinstance(exc, BleakError) else "✕ treadmill error",
+                        seconds=3.0,
                     )
                 await self._disconnect()
 
@@ -272,7 +273,7 @@ class Daemon:
                         self.intent = None
                     self._resolve_waiters(intent.version, None)
                     if intent.confirm_text and self.show_hud:
-                        hud.notify(intent.confirm_text)
+                        hud.notify(intent.confirm_text, seconds=2.5)  # confirmed: stay a little longer
                 case Action.WAIT:
                     await treadmill.wait_for_data(timeout=1.0)
                 case Action.START:
