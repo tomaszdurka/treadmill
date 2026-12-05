@@ -54,7 +54,7 @@ def fake(monkeypatch):
 
 
 async def run_daemon(fake, scenario):
-    d = daemon_mod.Daemon()
+    d = daemon_mod.Daemon(show_hud=False)
 
     async def ensure():
         d.treadmill = fake
@@ -265,3 +265,25 @@ async def test_pause_on_stopped_belt_is_not_an_error(fake):
 
     await run_daemon(fake, scenario)
     assert fake.commands == []
+
+
+@pytest.mark.asyncio
+async def test_unreachable_treadmill_fails_the_intent_and_records_the_error(fake):
+    from bleak.exc import BleakError
+
+    d = daemon_mod.Daemon(show_hud=False)
+    d._cache = {"state": "running", "speed": 3.0, "speed_range": [0.5, 6.1, 0.1]}
+
+    async def unreachable():
+        raise BleakError("treadmill not found")
+
+    d._ensure_connected = unreachable  # type: ignore[method-assign]
+    loop_task = asyncio.create_task(d._reconcile_loop())
+    try:
+        reply = await d.handle({"cmd": "up", "step": 0.5})
+        assert reply["message"] == "3.5 km/h"  # still instant
+        await asyncio.sleep(0.1)
+        assert d.intent is None
+        assert "not found" in d.last_error
+    finally:
+        loop_task.cancel()

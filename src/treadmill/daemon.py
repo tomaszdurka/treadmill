@@ -65,6 +65,7 @@ class Intent:
     speed: float | None  # None = stopped
     version: int
     immediate: bool = False  # skip the debounce (stop, pause, resume)
+    confirm_text: str | None = None  # overlay text to show again once applied (was shown as pending)
 
 
 @dataclass
@@ -134,14 +135,13 @@ class Daemon:
     async def _resolve_device(self):
         saved = config.load_device()
         address = self.address or (saved.address if saved else None)
-        found = None
         if address:
-            found = await device.find_by_address(address, timeout=10.0)
-        if found is None and self.address is None:
+            found = await device.find_by_address(address, timeout=8.0)
+        else:
             log.info("scanning for a treadmill")
-            found = await device.find_first(timeout=15.0)
+            found = await device.find_first(timeout=10.0)
         if found is None:
-            raise BleakError("no treadmill found; is it switched on?")
+            raise BleakError("treadmill not found; is it switched on and in range?")
         return found
 
     def _on_disconnected(self) -> None:
@@ -183,7 +183,8 @@ class Daemon:
 
     def _set_intent(self, speed: float | None, hud_text: str | None = None, immediate: bool = False) -> int:
         self._version += 1
-        self.intent = Intent(speed, self._version, immediate or speed is None)
+        intent = Intent(speed, self._version, immediate or speed is None)
+        self.intent = intent
         self.last_activity = time.monotonic()
         self._wake.set()
         if self.show_hud:
@@ -194,7 +195,13 @@ class Daemon:
                     hud_text = f"{speed:.1f} km/h"
                 else:
                     hud_text = f"▶ {speed:.1f} km/h"
-            hud.notify(hud_text)
+            connected = self.treadmill is not None and self.treadmill.is_connected
+            if connected:
+                hud.notify(hud_text)
+            else:
+                # Not confirmed yet: the machine may be off or out of range.
+                hud.notify(f"{hud_text} …")
+                intent.confirm_text = hud_text
         return self._version
 
     async def _wait_settled(self, version: int, timeout: float) -> str | None:
@@ -234,6 +241,10 @@ class Daemon:
                 intent, self.intent = self.intent, None
                 if intent is not None:
                     self._resolve_waiters(intent.version, str(exc))
+                if self.show_hud:
+                    hud.notify(
+                        "✕ treadmill not found" if isinstance(exc, BleakError) else "✕ treadmill error"
+                    )
                 await self._disconnect()
 
     async def _reconcile(self) -> None:
@@ -249,6 +260,8 @@ class Daemon:
                     if self.intent is intent:
                         self.intent = None
                     self._resolve_waiters(intent.version, None)
+                    if intent.confirm_text and self.show_hud:
+                        hud.notify(intent.confirm_text)
                 case Action.WAIT:
                     await treadmill.wait_for_data(timeout=1.0)
                 case Action.START:
