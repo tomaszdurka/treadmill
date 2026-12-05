@@ -90,6 +90,18 @@ def down(step: StepArg = 0.5) -> None:
 
 
 @app.command()
+def pause() -> None:
+    """Drop to the slowest speed and remember the current one; run again (or `resume`) to go back."""
+    say(ask({"cmd": "pause"}))
+
+
+@app.command()
+def resume() -> None:
+    """Return to the speed from before `pause`."""
+    say(ask({"cmd": "resume"}))
+
+
+@app.command()
 def stop() -> None:
     """Stop the belt (and any running workout)."""
     say(ask({"cmd": "stop"}))
@@ -113,6 +125,8 @@ def _status_table(state: dict[str, Any]) -> Table:
     table.add_row("Distance", f"{state['distance']} m" if state.get("distance") is not None else "-")
     table.add_row("Elapsed", _fmt_time(state.get("elapsed")))
     table.add_row("Energy", f"{state['energy']} kcal" if state.get("energy") is not None else "-")
+    if (paused := state.get("paused_from")) is not None:
+        table.add_row("Paused", f"resume goes back to {paused:.1f} km/h")
     if wo := state.get("workout"):
         table.add_row(
             "Workout",

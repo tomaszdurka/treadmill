@@ -27,6 +27,8 @@ treadmill start 3.0            # start the belt (the machine counts down 3 s fir
 treadmill speed 4.5            # set speed (the machine ramps on its own)
 treadmill up                   # +0.5 km/h (or `treadmill up 1`)
 treadmill down                 # -0.5 km/h
+treadmill pause                # drop to 0.5 km/h, remembering the speed; again = resume
+treadmill resume               # back to the speed from before pause
 treadmill stop                 # stop the belt
 treadmill status --watch       # live speed, distance, time
 treadmill info                 # supported speed range
@@ -70,7 +72,7 @@ returns immediately. `treadmill stop` ends a workout at any time.
 ### Keyboard shortcuts (Raycast)
 
 `treadmill raycast` writes Script Commands for faster, slower, start,
-stop and status to `~/.config/treadmill/raycast`. In Raycast: Settings,
+pause/resume, stop and status to `~/.config/treadmill/raycast`. In Raycast: Settings,
 Extensions, +, Add Script Directory, pick that folder, then assign a
 hotkey to each command.
 
@@ -97,8 +99,9 @@ treadmill daemon run           # run in the foreground instead
 * Right after `start` the machine runs its own 3 second countdown during
   which it rejects speed commands, and for a few seconds after `stop` it
   rejects `start`. The daemon waits and retries through both windows.
-* There is no pause command: the machine resumes at its minimum speed
-  anyway, so stop and start again instead.
+* `pause` does not use the machine's own pause, which stops the belt and
+  comes back only through the start countdown at the minimum speed. It
+  just drops to the slowest speed so `resume` is a single write.
 
 ## Development
 

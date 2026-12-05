@@ -195,3 +195,35 @@ async def test_press_during_a_write_is_debounced_not_written_immediately(fake, m
 
     await run_daemon(fake, scenario)
     assert fake.commands == ["speed 3.5", "speed 4.5"]
+
+
+@pytest.mark.asyncio
+async def test_pause_drops_to_minimum_and_resume_restores(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.5)
+
+    async def scenario(d):
+        assert (await d.handle({"cmd": "pause"}))["message"] == "paused at 0.5 km/h (was 3.5)"
+        await asyncio.sleep(0.3)
+        assert (await d.handle({"cmd": "pause"}))["message"] == "resumed at 3.5 km/h"  # toggles
+        await asyncio.sleep(0.3)
+        with pytest.raises(daemon_mod.DaemonError, match="not paused"):
+            await d.handle({"cmd": "resume"})
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == ["speed 0.5", "speed 3.5"]
+
+
+@pytest.mark.asyncio
+async def test_speed_change_while_paused_forgets_the_pause(fake):
+    fake.state, fake.data = State.RUNNING, TreadmillData(speed=3.5)
+
+    async def scenario(d):
+        await d.handle({"cmd": "pause"})
+        await asyncio.sleep(0.3)
+        await d.handle({"cmd": "up", "step": 0.5})
+        await asyncio.sleep(0.3)
+        with pytest.raises(daemon_mod.DaemonError, match="not paused"):
+            await d.handle({"cmd": "resume"})
+
+    await run_daemon(fake, scenario)
+    assert fake.commands == ["speed 0.5", "speed 1.0"]

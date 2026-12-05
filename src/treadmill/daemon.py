@@ -108,6 +108,7 @@ class Daemon:
         self.last_activity = time.monotonic()
         self.workout: WorkoutRun | None = None
         self._cache: dict[str, Any] = {}  # last snapshot of the machine, kept across disconnects
+        self.paused_from: float | None = None  # speed to go back to after `pause`
 
     # -- connection ------------------------------------------------------
 
@@ -179,19 +180,20 @@ class Daemon:
 
     # -- intent ------------------------------------------------------------
 
-    def _set_intent(self, speed: float | None) -> int:
+    def _set_intent(self, speed: float | None, hud_text: str | None = None) -> int:
         self._version += 1
         self.intent = Intent(speed, self._version)
         self.last_activity = time.monotonic()
         self._wake.set()
         if self.show_hud:
-            if speed is None:
-                text = "■ STOP"
-            elif self._cache.get("state") == "running":
-                text = f"{speed:.1f} km/h"
-            else:
-                text = f"▶ {speed:.1f} km/h"
-            hud.notify(text)
+            if hud_text is None:
+                if speed is None:
+                    hud_text = "■ STOP"
+                elif self._cache.get("state") == "running":
+                    hud_text = f"{speed:.1f} km/h"
+                else:
+                    hud_text = f"▶ {speed:.1f} km/h"
+            hud.notify(hud_text)
         return self._version
 
     async def _wait_settled(self, version: int, timeout: float) -> str | None:
@@ -297,6 +299,7 @@ class Daemon:
             **self._cache,
             "pending": None if pending is None else ("stop" if pending.speed is None else pending.speed),
             "workout": self.workout.snapshot() if self.workout else None,
+            "paused_from": self.paused_from,
             "last_error": self.last_error,
         }
 
@@ -340,6 +343,7 @@ class Daemon:
         if not self._cache:
             await self._ensure_connected()
         self.last_error = None
+        self.paused_from = None
         if kmh < self._minimum_speed() - 1e-6:
             self._cancel_workout()
             self._set_intent(None)
@@ -347,6 +351,13 @@ class Daemon:
         target = self._clamp(kmh)
         self._set_intent(target)
         return self._reply(f"{target:.1f} km/h")
+
+    def _resume(self) -> dict[str, Any]:
+        speed, self.paused_from = self.paused_from, None
+        assert speed is not None
+        self.last_error = None
+        self._set_intent(speed)
+        return self._reply(f"resumed at {speed:.1f} km/h")
 
     def _reply(self, message: str) -> dict[str, Any]:
         return {"ok": True, "message": message, "state": self._snapshot()}
@@ -370,13 +381,34 @@ class Daemon:
                     kmh = self._minimum_speed()
                 target = self._clamp(float(kmh))
                 self.last_error = None
+                self.paused_from = None
                 self._set_intent(target)
                 return self._reply(f"starting at {target:.1f} km/h")
             case "stop":
                 self._cancel_workout()
                 self.last_error = None
+                self.paused_from = None
                 self._set_intent(None)
                 return self._reply("stopping")
+            case "pause":
+                if self.paused_from is not None:
+                    return self._resume()
+                if not self._cache:
+                    await self._ensure_connected()
+                current = self._assumed_speed()
+                if not current:
+                    raise DaemonError("the belt is not running")
+                minimum = self._minimum_speed()
+                if current <= minimum + 1e-6:
+                    raise DaemonError(f"already at the slowest speed ({minimum:.1f} km/h)")
+                self.paused_from = current
+                self.last_error = None
+                self._set_intent(minimum, hud_text=f"❙❙ {minimum:.1f} km/h")
+                return self._reply(f"paused at {minimum:.1f} km/h (was {current:.1f})")
+            case "resume":
+                if self.paused_from is None:
+                    raise DaemonError("not paused")
+                return self._resume()
             case "speed":
                 return await self._change_speed(float(request["kmh"]))
             case "up" | "down":
